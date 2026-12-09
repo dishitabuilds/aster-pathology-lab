@@ -22,7 +22,7 @@ Install Docker Desktop, start its engine, then run from this directory:
 docker compose up --build -d --wait
 ```
 
-Open **http://127.0.0.1:8088**. API: http://127.0.0.1:8081/api. MySQL is available on `127.0.0.1:3307`.
+Open **http://127.0.0.1:8091**. API: http://127.0.0.1:8081/api. MySQL is available on `127.0.0.1:3307`. If the UI port is occupied, set `WEB_PORT` in `.env` to another available port.
 
 The first build downloads dependencies and can take several minutes. Compose waits for MySQL and the backend to be ready. It creates the database/schema and seeds four tests and one **synthetic** completed report on an empty catalogue. To begin without sample data, copy `.env.example` to `.env` and set `DEMO_DATA=false` before the first run.
 
