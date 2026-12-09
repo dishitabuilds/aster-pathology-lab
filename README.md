@@ -1,0 +1,116 @@
+# Aster Pathology
+
+A demo-ready pathology mini-module built with **Java 17, Spring Boot 3.5, Spring Data JPA, Angular 21 and MySQL 8.4**.
+
+## Features
+
+- **Test master:** create tests with name, unique code, sample type, normal range and price; list and search by name.
+- **Test orders:** patient name and phone, one selected test and an order date; generated unique order number; today's orders plus date/history filters.
+- **Result entry:** record a value and technician notes, mark completed and reopen the saved report. Completed results cannot be overwritten.
+- **Report export:** print a completed report or select **Save as PDF** in the browser's print dialog.
+- Input validation, useful API errors, responsive screens, loading/empty states, Flyway migrations and automated API/browser tests.
+
+![Test order workspace](docs/screenshots/orders.png)
+
+A [synthetic sample report](docs/sample-report.pdf) and an [assessment walkthrough](docs/assessment.md) are included.
+
+## Quick start with Docker (recommended)
+
+Install Docker Desktop, start its engine, then run from this directory:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open **http://127.0.0.1:8088**. API: http://127.0.0.1:8081/api. MySQL is available on `127.0.0.1:3307`.
+
+The first build downloads dependencies and can take several minutes. Compose waits for MySQL and the backend to be ready. It creates the database/schema and seeds four tests and one **synthetic** completed report on an empty catalogue. To begin without sample data, copy `.env.example` to `.env` and set `DEMO_DATA=false` before the first run.
+
+```sh
+docker compose logs -f backend  # diagnose startup errors
+docker compose down            # stop; database volume is preserved
+```
+
+The included passwords are local development defaults. This assignment has no authentication; keep it local and use synthetic patient details.
+
+## Local development
+
+Requirements: JDK 17+, Node.js 24 (or Angular 21-compatible Node), and MySQL 8.4. A global Maven or Angular CLI installation is not needed.
+
+Start only the database with `docker compose up -d db`. Alternatively, create a MySQL database named `pathology` and set the database environment variables below.
+
+**Backend** (terminal 1):
+
+```sh
+cd backend
+./mvnw spring-boot:run
+```
+
+On Windows use `.\mvnw.cmd spring-boot:run`. Set `JAVA_HOME` to your JDK if Java is not on PATH. The API starts on **8081**. Flyway creates the tables and Hibernate validates the schema.
+
+**Frontend** (terminal 2):
+
+```sh
+cd frontend
+npm ci
+npm start
+```
+
+Open **http://127.0.0.1:4200**. Angular proxies `/api` to port 8081, so no CORS setup is required. The Docker frontend uses the same pattern through Nginx. Docker build images use the public Amazon ECR mirror of Docker Official Images.
+
+| Backend variable | Default |
+| --- | --- |
+| `DB_URL` | `jdbc:mysql://localhost:3307/pathology?connectionTimeZone=UTC` |
+| `DB_USERNAME` | `pathology` |
+| `DB_PASSWORD` | `pathology_dev` |
+| `PORT` | `8081` (Docker uses 8080 internally) |
+| `APP_ZONE` | `Asia/Kolkata` (defines “today”) |
+| `DEMO_DATA` | `false` locally; `true` in Compose |
+
+Set environment variables in the shell when running Java directly; Spring Boot does not automatically load the root `.env` file. Compose reads `.env` itself. Dates are stored as dates; completion timestamps are stored in UTC and displayed in the browser's timezone.
+
+## Demo in two minutes
+
+1. Open **Test master**. Add `Hemoglobin`, code `HB-DEMO`, sample `Whole blood`, range `12–17 g/dL`, price `180`. Search for “hemo”.
+2. Open **Test orders**. Enter a synthetic patient, a 7–15 digit phone, select the test and use today's date. Create the order.
+3. Click **Enter result** on the order. Enter `14.2 g/dL`, add notes and click **Save & mark completed**.
+4. Refresh the page to demonstrate persistence. Open the completed result and click **Print / Save PDF**.
+
+## REST API
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | Server status and lab-local date |
+| GET | `/api/tests?search=hemo` | List/search tests (case-insensitive) |
+| POST | `/api/tests` | Create test |
+| GET | `/api/orders` | Today's orders |
+| GET | `/api/orders?date=2026-12-09` | Orders on a date |
+| GET | `/api/orders?all=true` | All dates |
+| POST | `/api/orders` | Create order |
+| GET | `/api/orders/{id}` | Order and saved result |
+| PUT | `/api/orders/{id}/result` | Save result and complete order |
+
+Request examples and an explanation for assessment are in [docs/assessment.md](docs/assessment.md).
+
+## Verification
+
+```sh
+# Backend integration tests with isolated H2 in MySQL mode
+cd backend
+./mvnw test
+
+# Angular production build
+cd ../frontend
+npm ci
+npm run build
+
+# Browser workflow tests (backend + MySQL must be running)
+npx playwright install chromium
+npm run test:e2e
+```
+
+The backend tests can also run against a **dedicated empty MySQL test database** by setting `TEST_DB_URL`, `TEST_DB_USERNAME` and `TEST_DB_PASSWORD`. These tests delete their test/order records after each case; never point them at the demo or a real database. CI runs them against MySQL 8.4 and then runs the browser workflow.
+
+## Scope decisions
+
+One test per order and one result per order match the brief. Patient details belong to the order; no separate patient registration or doctor workflow is needed. No login, billing, clinical interpretation, edit/delete workflow or multi-test panels are included. Prices use decimal arithmetic. Order numbers use a full random UUID plus an order-date prefix and a database uniqueness constraint. Reference range and price are snapshotted at order creation. Optimistic locking protects simultaneous result completion.

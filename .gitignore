@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+.angular/
+.cache/
+.env
+*.log
+.idea/
+.vscode/
+test-results/
+playwright-report/
+.DS_Store
