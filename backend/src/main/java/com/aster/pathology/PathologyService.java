@@ -28,6 +28,11 @@ public class PathologyService {
         return tests.findByNameContainingIgnoreCaseOrderByNameAsc(search.trim()).stream().map(TestView::from).toList();
     }
 
+    public TestView test(Long id) {
+        return TestView.from(tests.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test was not found.")));
+    }
+
     @Transactional
     public TestView createTest(CreateTest input) {
         if (tests.existsByCode(input.code())) throw new ResponseStatusException(HttpStatus.CONFLICT, "A test with this code already exists.");

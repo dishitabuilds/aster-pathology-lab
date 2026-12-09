@@ -22,6 +22,9 @@ public class PathologyController {
     @GetMapping("/tests")
     List<TestView> tests(@RequestParam(defaultValue = "") String search) { return service.tests(search); }
 
+    @GetMapping("/tests/{id}")
+    TestView test(@PathVariable Long id) { return service.test(id); }
+
     @PostMapping("/tests")
     ResponseEntity<TestView> createTest(@Valid @RequestBody CreateTest input) {
         TestView test = service.createTest(input);

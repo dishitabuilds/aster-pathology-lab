@@ -217,6 +217,10 @@ import { Api, LabOrder, errorMessage } from "./api";
                 <span class="report-label">LABORATORY<br />TEST REPORT</span>
               </div>
               <div class="report-rule"></div>
+              <p class="report-order" role="note">
+                <strong>Demonstration only — not for clinical use.</strong>
+                Use synthetic patient data only.
+              </p>
               <div class="report-patient">
                 <div>
                   <small>PATIENT</small>

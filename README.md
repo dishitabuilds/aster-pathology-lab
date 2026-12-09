@@ -1,5 +1,7 @@
 # Aster Pathology
 
+[![CI](https://github.com/dishitabuilds/aster-pathology-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dishitabuilds/aster-pathology-lab/actions/workflows/ci.yml)
+
 A demo-ready pathology mini-module built with **Java 17, Spring Boot 3.5, Spring Data JPA, Angular 21 and MySQL 8.4**.
 
 ## Features
@@ -10,15 +12,67 @@ A demo-ready pathology mini-module built with **Java 17, Spring Boot 3.5, Spring
 - **Report export:** print a completed report or select **Save as PDF** in the browser's print dialog.
 - Input validation, useful API errors, responsive screens, loading/empty states, Flyway migrations and automated API/browser tests.
 
-![Test order workspace](docs/screenshots/orders.png)
-
 A [synthetic sample report](docs/sample-report.pdf) and an [assessment walkthrough](docs/assessment.md) are included.
+
+## Screenshots
+
+### Test master
+
+![Test master: create and search tests](docs/screenshots/tests.png)
+
+### Test orders
+
+![Test orders: create requests and filter by date](docs/screenshots/orders.png)
+
+### Result entry
+
+![Result entry: completed laboratory report](docs/screenshots/results.png)
+
+Screenshots use synthetic demonstration data. Printable reports display a demonstration-only disclaimer.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["Angular: three screens"] --> API["Spring Boot REST API"]
+    API --> JPA["Service + Spring Data JPA"]
+    JPA --> DB[(MySQL)]
+```
+
+```mermaid
+erDiagram
+    TEST_DEFINITIONS ||--o{ LAB_ORDERS : requested_in
+    TEST_DEFINITIONS {
+        bigint id PK
+        varchar code UK
+        varchar name
+        varchar sample_type
+        varchar normal_range
+        decimal price
+    }
+    LAB_ORDERS {
+        bigint id PK
+        varchar order_number UK
+        bigint test_id FK
+        varchar patient_name
+        varchar phone
+        date order_date
+        varchar status
+        varchar result_value
+        varchar technician_notes
+        timestamp completed_at
+    }
+```
+
+Key fields are shown. Each order also snapshots its test details and price, and stores one result.
 
 ## Quick start with Docker (recommended)
 
-Install Docker Desktop, start its engine, then run from this directory:
+Install Git and Docker Desktop, start the Docker engine, then run:
 
 ```sh
+git clone https://github.com/dishitabuilds/aster-pathology-lab.git
+cd aster-pathology-lab
 docker compose up --build -d --wait
 ```
 
@@ -39,7 +93,7 @@ Requirements: JDK 17+, Node.js 24 (or Angular 21-compatible Node), and MySQL 8.4
 
 Start only the database with `docker compose up -d db`. Alternatively, create a MySQL database named `pathology` and set the database environment variables below.
 
-**Backend** (terminal 1):
+**Backend** (terminal 1, from the repository root):
 
 ```sh
 cd backend
@@ -48,7 +102,7 @@ cd backend
 
 On Windows use `.\mvnw.cmd spring-boot:run`. Set `JAVA_HOME` to your JDK if Java is not on PATH. The API starts on **8081**. Flyway creates the tables and Hibernate validates the schema.
 
-**Frontend** (terminal 2):
+**Frontend** (terminal 2, from the repository root):
 
 ```sh
 cd frontend
@@ -82,6 +136,7 @@ Set environment variables in the shell when running Java directly; Spring Boot d
 | --- | --- | --- |
 | GET | `/api/health` | Server status and lab-local date |
 | GET | `/api/tests?search=hemo` | List/search tests (case-insensitive) |
+| GET | `/api/tests/{id}` | Get a test; also resolves the create response's Location header |
 | POST | `/api/tests` | Create test |
 | GET | `/api/orders` | Today's orders |
 | GET | `/api/orders?date=2026-12-09` | Orders on a date |

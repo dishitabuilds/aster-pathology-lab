@@ -41,6 +41,20 @@ class PathologyApiTest {
         return response.getBody();
     }
 
+    @Test void getTestByIdReturnsCreatedResourceAndHandlesInvalidIds() {
+        var created = http.postForEntity("/api/tests",
+            new CreateTest("Hemoglobin", "HB", "Whole blood", "12–17 g/dL", new BigDecimal("180.50")), TestView.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(created.getHeaders().getLocation()).isNotNull();
+        var fetched = http.getForEntity(created.getHeaders().getLocation(), TestView.class);
+        assertThat(fetched.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(fetched.getBody()).isEqualTo(created.getBody());
+        var missing = http.getForEntity("/api/tests/999999999", Map.class);
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(missing.getBody()).containsEntry("message", "Test was not found.");
+        assertThat(http.getForEntity("/api/tests/invalid", Map.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     @Test void fullWorkflowPersistsAndReturnsCompletedReport() {
         var test = createTest("hb");
         assertThat(test.code()).isEqualTo("HB");

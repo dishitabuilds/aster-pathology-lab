@@ -198,4 +198,6 @@ test("all screens fit a mobile viewport and the report has print output", async 
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".sidebar")).toBeHidden();
   await expect(page.locator("#lab-report")).toBeVisible();
+  await expect(page.getByRole("note")).toBeVisible();
+  await expect(page.getByRole("note")).toContainText("Demonstration only — not for clinical use.");
 });
