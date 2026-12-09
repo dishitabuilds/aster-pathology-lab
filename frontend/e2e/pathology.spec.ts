@@ -1,19 +1,54 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 
 const suffix = Date.now().toString(36).toUpperCase();
 const testName = `Hemoglobin ${suffix}`;
 const testCode = `HB-${suffix}`;
 const patient = `Demo Patient ${suffix}`;
-let testId: number;
-let orderId: number;
-let today: string;
+
+// Each test gets its own persisted fixtures, so cases also work in isolation.
+async function seed(request: APIRequestContext) {
+  const code =
+    `FIX-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`.toUpperCase();
+  const today = (await (await request.get("/api/health")).json())
+    .today as string;
+  const testResponse = await request.post("/api/tests", {
+    data: {
+      name: `Fixture Hemoglobin ${code}`,
+      code,
+      sampleType: "Whole blood",
+      normalRange: "12–17 g/dL",
+      price: 180,
+    },
+  });
+  expect(testResponse.status()).toBe(201);
+  const testId = (await testResponse.json()).id as number;
+  const patientName = `Fixture Patient ${code}`;
+  const orderResponse = await request.post("/api/orders", {
+    data: {
+      patientName,
+      phone: "9000000000",
+      testId,
+      orderDate: today,
+    },
+  });
+  expect(orderResponse.status()).toBe(201);
+  const orderId = (await orderResponse.json()).id as number;
+  const completion = await request.put(`/api/orders/${orderId}/result`, {
+    data: {
+      resultValue: "14.2 g/dL",
+      technicianNotes: "Synthetic browser test fixture.",
+    },
+  });
+  expect(completion.status()).toBe(200);
+  return { testId, orderId, today, patientName, testCode: code };
+}
 
 test("create a test, search, create an order, complete and reopen its report", async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
   page.on("pageerror", (error) => consoleErrors.push(error.message));
-  today = (await (await page.request.get("/api/health")).json()).today;
+  const today = (await (await page.request.get("/api/health")).json()).today;
   await page.goto("/tests");
   await page.getByLabel("Test name", { exact: false }).fill(testName);
   await page.getByLabel("Test code", { exact: false }).fill(testCode);
@@ -23,7 +58,7 @@ test("create a test, search, create an order, complete and reopen its report", a
     .getByLabel("Normal range", { exact: false })
     .fill("12.0–17.5 g/dL");
   await page.getByRole("button", { name: "Add test to catalogue" }).click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: "added to the catalogue" })).toContainText(
     "added to the catalogue",
   );
   await page
@@ -31,7 +66,7 @@ test("create a test, search, create an order, complete and reopen its report", a
     .fill(suffix.toLowerCase());
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody")).toContainText(testName);
-  testId = (
+  const testId = (
     await (await page.request.get(`/api/tests?search=${suffix}`)).json()
   )[0].id;
   await page
@@ -52,11 +87,13 @@ test("create a test, search, create an order, complete and reopen its report", a
     .selectOption({ label: `${testName} · ${testCode}` });
   await page.locator("#order-date").fill(today);
   await page.getByRole("button", { name: "Create test order" }).click();
-  await expect(page.getByRole("status")).toContainText("Order created");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Order created" }),
+  ).toContainText("Order created");
   const card = page.locator(".order-card").filter({ hasText: patient });
   await expect(card).toContainText("Pending");
   await card.getByRole("link", { name: "Enter result" }).click();
-  orderId = Number(new URL(page.url()).searchParams.get("order"));
+  const orderId = Number(new URL(page.url()).searchParams.get("order"));
   await expect(page.locator(".patient-summary")).toContainText(patient);
   await page
     .getByLabel("Test result value", { exact: false })
@@ -84,11 +121,12 @@ test("create a test, search, create an order, complete and reopen its report", a
 test("duplicate test codes display the server error and keep the entered form", async ({
   page,
 }) => {
+  const fixture = await seed(page.request);
   await page.goto("/tests");
   await page.getByLabel("Test name", { exact: false }).fill("Duplicate test");
   await page
     .getByLabel("Test code", { exact: false })
-    .fill(testCode.toLowerCase());
+    .fill(fixture.testCode.toLowerCase());
   await page.getByLabel("Sample type", { exact: false }).fill("Blood");
   await page.getByLabel("Normal range", { exact: false }).fill("normal");
   await page.getByRole("button", { name: "Add test to catalogue" }).click();
@@ -101,6 +139,7 @@ test("duplicate test codes display the server error and keep the entered form", 
 test("required inputs are validated and historical orders can be filtered", async ({
   page,
 }) => {
+  const { testId, today, patientName } = await seed(page.request);
   await page.goto("/orders");
   await page.getByRole("button", { name: "Create test order" }).click();
   await expect(page.getByText("Enter the patient's name.")).toBeVisible();
@@ -121,9 +160,9 @@ test("required inputs are validated and historical orders can be filtered", asyn
   await expect(page.locator(".order-list")).toContainText(
     `Historical ${suffix}`,
   );
-  await expect(page.locator(".order-list")).not.toContainText(patient);
+  await expect(page.locator(".order-list")).not.toContainText(patientName);
   await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(page.locator(".order-list")).toContainText(patient);
+  await expect(page.locator(".order-list")).toContainText(patientName);
   await expect(page.locator(".order-list")).not.toContainText(
     `Historical ${suffix}`,
   );
@@ -132,6 +171,7 @@ test("required inputs are validated and historical orders can be filtered", asyn
 test("completed results reject a second write and unknown links show a clear error", async ({
   page,
 }) => {
+  const { orderId } = await seed(page.request);
   const response = await page.request.put(`/api/orders/${orderId}/result`, {
     data: { resultValue: "99", technicianNotes: "Overwrite attempt" },
   });
@@ -143,6 +183,7 @@ test("completed results reject a second write and unknown links show a clear err
 test("all screens fit a mobile viewport and the report has print output", async ({
   page,
 }) => {
+  const { orderId } = await seed(page.request);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ["/tests", "/orders", `/results?order=${orderId}`]) {
     await page.goto(path);
